@@ -1,3 +1,5 @@
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 # KimiCodeHelper
 
 用 macOS Terminal 和 detached `screen` 会话运行 [Kimi Code](https://www.kimi.com/code) Web 服务，并提供带原创图标的 SwiftUI 图形控制台。服务在后台持续运行，不保留终端窗口，支持登录后自动启动、自定义运行命令、在线更新，并可随时接回会话查看输出。
