@@ -130,4 +130,4 @@ cd /path/to/KimiCodeHelper
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
