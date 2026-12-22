@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum ConsoleAction: String, CaseIterable {
     case start
@@ -13,7 +14,7 @@ enum ConsoleAction: String, CaseIterable {
         case .start: return "启动"
         case .restart: return "重启"
         case .stop: return "停止"
-        case .attach: return "接回 Terminal"
+        case .attach: return "接回终端"
         case .update: return "更新 Kimi Code"
         }
     }
@@ -90,6 +91,7 @@ struct ScreenStatus: Equatable {
 struct ConsoleConfiguration {
     let sessionName: String
     let configPath: String
+    let terminalConfigPath: String
     let webURL: URL
     let kimiBinary: String
     let stateDirectory: URL
@@ -100,6 +102,8 @@ struct ConsoleConfiguration {
         sessionName = environment["KIMI_WEB_SCREEN_SESSION"].flatMap { $0.isEmpty ? nil : $0 } ?? "kimi-web"
         configPath = environment["KIMI_WEB_CONFIG"].flatMap { $0.isEmpty ? nil : $0 }
             ?? "\(home)/Library/Application Support/KimiWeb/com.kimi.web.plist"
+        terminalConfigPath = environment["KIMI_WEB_TERMINAL_CONFIG"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? "\(home)/Library/Application Support/KimiWeb/terminal.plist"
         let webString = environment["KIMI_WEB_URL"].flatMap { $0.isEmpty ? nil : $0 } ?? "http://127.0.0.1:58627/"
         webURL = URL(string: webString) ?? URL(string: "http://127.0.0.1:58627/")!
         kimiBinary = environment["KIMI_WEB_KIMI_BIN"].flatMap { $0.isEmpty ? nil : $0 } ?? "\(home)/.kimi-code/bin/kimi"
@@ -110,6 +114,7 @@ struct ConsoleConfiguration {
         actionEnvironment["HOME"] = home
         actionEnvironment["KIMI_WEB_SCREEN_SESSION"] = sessionName
         actionEnvironment["KIMI_WEB_CONFIG"] = configPath
+        actionEnvironment["KIMI_WEB_TERMINAL_CONFIG"] = terminalConfigPath
         actionEnvironment["KIMI_WEB_URL"] = webURL.absoluteString
         actionEnvironment["KIMI_WEB_KIMI_BIN"] = kimiBinary
         actionEnvironment["KIMI_WEB_STATE_DIR"] = stateDirectory.path
@@ -218,11 +223,16 @@ final class ConsoleController: ObservableObject {
     @Published private(set) var commandDirty = false
     @Published private(set) var isCommandSaving = false
     @Published private(set) var commandStatusMessage: String?
+    @Published private(set) var terminalSelection: TerminalSelection = .appleTerminal
+    @Published private(set) var availableTerminals: [TerminalSelection] = [.appleTerminal]
+    @Published private(set) var terminalStatusMessage: String?
+    @Published private(set) var isTerminalSaving = false
     @Published var confirmingUpdate = false
 
     let configuration: ConsoleConfiguration
     private let actionScriptURL: URL?
     private let probe: ConsoleStatusProbe
+    private let terminalSelectionStore: TerminalSelectionStore
     private var commandConfiguration: CommandConfiguration?
     private var activeAction: ConsoleAction?
     private var refreshItemsRemaining = 0
@@ -234,7 +244,7 @@ final class ConsoleController: ObservableObject {
     private var refreshTimer: Timer?
 
     var isBusy: Bool {
-        isInitialTaskRestorePending || isCommandSaving || activeAction != nil || persistentTask?.status == .running
+        isInitialTaskRestorePending || isCommandSaving || isTerminalSaving || activeAction != nil || persistentTask?.status == .running
     }
 
     init(
@@ -244,7 +254,9 @@ final class ConsoleController: ObservableObject {
     ) {
         configuration = ConsoleConfiguration(environment: environment)
         self.actionScriptURL = actionScriptURL
+        terminalSelectionStore = TerminalSelectionStore(fileURL: URL(fileURLWithPath: configuration.terminalConfigPath))
         probe = ConsoleStatusProbe(configuration: configuration)
+        reloadTerminalSelection()
         reloadPersistentTask()
         reloadLog()
         reloadCommand(force: true)
@@ -259,6 +271,64 @@ final class ConsoleController: ObservableObject {
             }
             RunLoop.main.add(timer, forMode: .common)
             refreshTimer = timer
+        }
+    }
+
+    func reloadTerminalSelection() {
+        let installed = TerminalSelection.installed { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+        if !installed.isEmpty { availableTerminals = installed }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try self.terminalSelectionStore.load() }
+            Task { @MainActor in
+                switch result {
+                case .success(let selection):
+                    self.terminalSelection = selection
+                    if !self.availableTerminals.contains(selection) {
+                        self.availableTerminals.append(selection)
+                    }
+                case .failure(let error):
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func selectTerminal(_ selection: TerminalSelection) {
+        guard !isBusy else { return }
+        let previous = terminalSelection
+        terminalSelection = selection
+        if !availableTerminals.contains(selection) { availableTerminals.append(selection) }
+        isTerminalSaving = true
+        terminalStatusMessage = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try self.terminalSelectionStore.save(selection) }
+            Task { @MainActor in
+                self.isTerminalSaving = false
+                switch result {
+                case .success:
+                    self.terminalStatusMessage = "\(selection.displayName) 将在下次启动或重启时使用；当前服务未重启。"
+                case .failure(let error):
+                    self.terminalSelection = previous
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func chooseOtherTerminal() {
+        let panel = NSOpenPanel()
+        panel.title = "选择终端 App"
+        panel.prompt = "选择"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            selectTerminal(try TerminalSelection.forApplication(at: url))
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -376,7 +446,7 @@ final class ConsoleController: ObservableObject {
                 let output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
                 self.actionOutput = output.isEmpty ? "退出状态：\(result.status)" : output
                 if result.status != 0 {
-                    self.errorMessage = "\(action.title)失败（退出状态 \(result.status)）。请查看输出与 Terminal 诊断窗口。"
+                    self.errorMessage = "\(action.title)失败（退出状态 \(result.status)）。请查看输出与 \(self.terminalSelection.displayName) 诊断窗口。"
                 }
                 self.reloadPersistentTask()
                 self.reloadLog()

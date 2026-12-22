@@ -55,6 +55,36 @@ struct ContentView: View {
                 .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
 
                 VStack(alignment: .leading, spacing: 7) {
+                    Picker("终端应用", selection: Binding<String>(
+                        get: { controller.terminalSelection.bundleIdentifier },
+                        set: { identifier in
+                            if identifier == "__choose_other" {
+                                controller.chooseOtherTerminal()
+                            } else if let selection = controller.availableTerminals.first(where: { $0.bundleIdentifier == identifier }) {
+                                controller.selectTerminal(selection)
+                            }
+                        }
+                    )) {
+                        ForEach(controller.availableTerminals, id: \.bundleIdentifier) { selection in
+                            Text(selection.displayName).tag(selection.bundleIdentifier)
+                        }
+                        Divider()
+                        Text("选择其他 App…").tag("__choose_other")
+                    }
+                    .disabled(controller.isBusy)
+                    Text(controller.terminalSelection.mode.isNative
+                         ? "原生终端支持；请为该 App 单独授予完全磁盘访问和自动化权限。"
+                         : "通用兼容模式；需要支持打开 .command，成功后窗口可能保留。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let terminalStatusMessage = controller.terminalStatusMessage {
+                        Text(terminalStatusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Text("运行命令")
                             .font(.headline)
@@ -104,8 +134,8 @@ struct ContentView: View {
                 .disabled(controller.isBusy)
                 HStack(spacing: 8) {
                     Button("打开 Web") { controller.openWeb() }
-                    Button("接回 Terminal") { controller.perform(.attach) }
-                        .help("在 Terminal 中接回；按 Control-A，然后按 D 脱离")
+                    Button("接回终端") { controller.perform(.attach) }
+                        .help("在所选终端中接回；按 Control-A，然后按 D 脱离")
                     Button("更新 Kimi Code") { controller.confirmingUpdate = true }
                 }
                 .disabled(controller.isBusy)
