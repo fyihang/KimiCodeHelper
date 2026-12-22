@@ -234,50 +234,7 @@ esac
 "
 	set terminalCommand to "/bin/bash -c " & quoted form of shellProgram & " console-action " & quoted form of actionName & " " & quoted form of managerPath & " " & quoted form of sessionName & " " & quoted form of configPath & " " & quoted form of webURL & " " & quoted form of kimiBinary & " " & quoted form of stateDirectory & " " & quoted form of taskID & " " & quoted form of resultPath
 
-	tell application "Terminal"
-		set newTab to do script terminalCommand
-		set newTTY to tty of newTab
-		set newWindowID to missing value
-		repeat with windowIndex from 1 to count windows
-			set candidateWindow to window windowIndex
-			try
-				if tty of selected tab of candidateWindow is newTTY then set newWindowID to id of candidateWindow
-			end try
-		end repeat
-		if newWindowID is missing value then error "Could not identify the Terminal window created for this console action."
-	end tell
-
-	set resultStatus to ""
-	repeat
-		try
-			set resultStatus to do shell script "/bin/cat " & quoted form of resultPath & " 2>/dev/null"
-		end try
-		if resultStatus is not "" then exit repeat
-		delay 0.2
-		set tabIsBusy to true
-		tell application "Terminal"
-			try
-				set tabIsBusy to busy of newTab
-			end try
-		end tell
-		if not tabIsBusy then
-			try
-				set resultStatus to do shell script "/bin/cat " & quoted form of resultPath & " 2>/dev/null"
-			end try
-			if resultStatus is "" then error "The Terminal action ended without writing a result; its window is retained for diagnostics."
-			exit repeat
-		end if
-	end repeat
-	do shell script "/bin/rm -f " & quoted form of resultPath
-
-	if resultStatus is "succeeded" then
-		tell application "Terminal"
-			try
-				if tty of selected tab of window id newWindowID is newTTY then close window id newWindowID
-			end try
-		end tell
-		return resultStatus
-	else
-		error "Console action failed; inspect " & stateDirectory & "/task.state and console.log. The Terminal window is retained for diagnostics." number 1
-	end if
+	set adapterPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/terminal-adapter.applescript"
+	set adapterCommand to "/usr/bin/osascript " & quoted form of adapterPath & " " & quoted form of actionName & " " & quoted form of terminalCommand & " " & quoted form of resultPath & " " & quoted form of stateDirectory
+	return do shell script adapterCommand
 end run

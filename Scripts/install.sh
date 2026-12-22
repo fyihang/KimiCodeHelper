@@ -57,7 +57,7 @@ EOF
 
 preflight() {
 	local required_path
-	for required_path in "$manager_path" "$launcher_path" "$config_path"; do
+	for required_path in "$manager_path" "$launcher_path" "$config_path" "$script_dir/terminal-adapter.applescript"; do
 		if [[ ! -f "$required_path" ]]; then
 			printf 'Required file is missing: %s\n' "$required_path" >&2
 			return 1
@@ -69,18 +69,41 @@ preflight() {
 			return 1
 		fi
 	done
-	if [[ ! -d /System/Applications/Utilities/Terminal.app ]]; then
-		printf 'Terminal.app was not found.\n' >&2
+
+	local selection_path="${KIMI_WEB_TERMINAL_CONFIG:-$HOME/Library/Application Support/KimiWeb/terminal.plist}"
+	local terminal_name="${KIMI_WEB_TERMINAL_NAME:-Terminal}"
+	local terminal_app="${KIMI_WEB_TERMINAL_APP_PATH:-/System/Applications/Utilities/Terminal.app}"
+	local terminal_mode="${KIMI_WEB_TERMINAL_MODE:-appleTerminal}"
+	if [[ -f "$selection_path" && -z "${KIMI_WEB_TERMINAL_MODE:-}" ]]; then
+		terminal_name="$(/usr/libexec/PlistBuddy -c 'Print :DisplayName' "$selection_path")"
+		terminal_app="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationPath' "$selection_path")"
+		terminal_mode="$(/usr/libexec/PlistBuddy -c 'Print :Mode' "$selection_path")"
+	fi
+	if [[ ! -d "$terminal_app" ]]; then
+		printf '%s was not found at %s.\n' "$terminal_name" "$terminal_app" >&2
 		return 1
+	fi
+	if [[ "$terminal_mode" == wezterm && ! -x "$terminal_app/Contents/MacOS/wezterm" ]]; then
+		printf 'WezTerm CLI was not found in %s.\n' "$terminal_app" >&2
+		return 1
+	fi
+	if [[ "$terminal_mode" == ghostty ]]; then
+		local ghostty_version
+		ghostty_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$terminal_app/Contents/Info.plist")"
+		if (( $(/usr/bin/awk -F. '{print ($1 * 1000) + $2}' <<< "$ghostty_version") < 1003 )); then
+			printf 'Ghostty 1.3 or newer is required.\n' >&2
+			return 1
+		fi
 	fi
 	if [[ ! -t 0 ]]; then
-		printf 'Run this installer interactively from Terminal after granting Full Disk Access.\n' >&2
+		printf 'Run this installer interactively from %s after granting Full Disk Access.\n' "$terminal_name" >&2
 		return 1
 	fi
-	printf 'Enable Terminal in System Settings > Privacy & Security > Full Disk Access before continuing.\n'
-	printf 'After installation, leave Terminal running in the background; do not quit it completely.\n'
+	printf 'Enable %s in System Settings > Privacy & Security > Full Disk Access before continuing.\n' "$terminal_name"
+	printf 'After installation, leave %s running in the background; do not quit it completely.\n' "$terminal_name"
+	printf 'Switching terminals requires one console action to grant Automation before login autostart can be used.\n'
 	local response
-	read -r -p 'Has Terminal been granted Full Disk Access? [y/N] ' response
+	read -r -p "Has $terminal_name been granted Full Disk Access? [y/N] " response
 	case "$response" in
 		[yY]|[yY][eE][sS]) ;;
 		*)

@@ -7,43 +7,59 @@ on environmentValue(variableName)
 end environmentValue
 
 set launcherPath to POSIX path of (path to me)
-set managerPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/kimi-web.sh"
+set scriptDirectory to do shell script "/usr/bin/dirname " & quoted form of launcherPath
+set managerPath to scriptDirectory & "/kimi-web.sh"
+set adapterPath to scriptDirectory & "/terminal-adapter.applescript"
+set homeDirectory to environmentValue("HOME")
+if homeDirectory is "" then set homeDirectory to POSIX path of (path to home folder)
 set sessionName to environmentValue("KIMI_WEB_SCREEN_SESSION")
 if sessionName is "" then set sessionName to "kimi-web"
+set configPath to environmentValue("KIMI_WEB_CONFIG")
+if configPath is "" then set configPath to homeDirectory & "/Library/Application Support/KimiWeb/com.kimi.web.plist"
+set webURL to environmentValue("KIMI_WEB_URL")
+if webURL is "" then set webURL to "http://127.0.0.1:58627/"
+set stateDirectory to environmentValue("KIMI_WEB_STATE_DIR")
+if stateDirectory is "" then set stateDirectory to homeDirectory & "/Library/Logs/KimiWeb"
+set taskID to do shell script "/usr/bin/uuidgen"
+set resultPath to stateDirectory & "/.result-login-" & taskID
 
-set startCommand to ""
-if environmentValue("KIMI_WEB_SCREEN_SESSION") is not "" then
-	set startCommand to startCommand & "export KIMI_WEB_SCREEN_SESSION=" & quoted form of sessionName & "; "
-end if
-if environmentValue("KIMI_WEB_CONFIG") is not "" then
-	set startCommand to startCommand & "export KIMI_WEB_CONFIG=" & quoted form of environmentValue("KIMI_WEB_CONFIG") & "; "
-end if
-set startCommand to startCommand & quoted form of managerPath & " start; exit_code=$?; if [ \"$exit_code\" -ne 0 ]; then echo \"Kimi Web startup failed; leaving this window open for diagnostics.\"; else echo \"Waiting for Kimi Web session confirmation...\"; fi; exec /bin/bash"
+set shellProgram to "set -u
+manager=$1
+session=$2
+config=$3
+url=$4
+state_dir=$5
+result_file=$6
+export KIMI_WEB_SCREEN_SESSION=$session
+export KIMI_WEB_CONFIG=$config
+export KIMI_WEB_URL=$url
+export KIMI_WEB_STATE_DIR=$state_dir
+umask 077
+/bin/mkdir -p \"$state_dir\"
+exec > >(/usr/bin/tee -a \"$state_dir/login.log\") 2>&1
+finish_login() {
+	local temporary=$result_file.tmp.$$
+	/usr/bin/printf '%s\\n' \"$1\" > \"$temporary\" && /bin/mv -f \"$temporary\" \"$result_file\"
+	exit \"$2\"
+}
+/usr/bin/printf '\\n[%s] login start for %s\\n' \"$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ')\" \"$session\"
+\"$manager\" start || finish_login failed 1
+ready=0
+for attempt in {1..120}; do
+	if /usr/bin/screen -S \"$session\" -X select . >/dev/null 2>&1 && /usr/bin/curl --fail --silent --output /dev/null --max-time 1 \"$url\"; then
+		ready=1
+		break
+	fi
+	/bin/sleep 0.25
+done
+if ((ready == 1)); then
+	/usr/bin/printf 'Kimi Web login start is ready.\\n'
+	finish_login succeeded 0
+fi
+/usr/bin/printf 'Kimi Web login start failed or did not become ready.\\n' >&2
+finish_login failed 1
+"
+set startCommand to "/bin/bash -c " & quoted form of shellProgram & " login " & quoted form of managerPath & " " & quoted form of sessionName & " " & quoted form of configPath & " " & quoted form of webURL & " " & quoted form of stateDirectory & " " & quoted form of resultPath
+set adapterCommand to "/usr/bin/osascript " & quoted form of adapterPath & " login " & quoted form of startCommand & " " & quoted form of resultPath & " " & quoted form of stateDirectory
+return do shell script adapterCommand
 
-tell application "Terminal"
-	set newTab to do script startCommand
-	set newTTY to tty of newTab
-	set newWindowID to missing value
-	repeat with windowIndex from 1 to count windows
-		set candidateWindow to window windowIndex
-		try
-			if tty of selected tab of candidateWindow is newTTY then set newWindowID to id of candidateWindow
-		end try
-	end repeat
-	if newWindowID is missing value then error "Could not identify the Terminal window created for Kimi Web."
-	set sessionStarted to false
-	repeat 60 times
-		try
-			do shell script "/usr/bin/screen -S " & quoted form of sessionName & " -X select . >/dev/null 2>&1"
-			set sessionStarted to true
-			exit repeat
-		end try
-		delay 0.5
-	end repeat
-	if sessionStarted then
-		close window id newWindowID
-	else
-		do script "echo Kimi Web startup timed out; leaving this window open for diagnostics." in newTab
-		error "Kimi Web screen session did not start within 30 seconds."
-	end if
-end tell
