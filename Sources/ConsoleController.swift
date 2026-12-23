@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
+import Darwin
 
 enum ConsoleAction: String, CaseIterable {
     case start
@@ -146,8 +147,8 @@ private enum ConsoleProcessRunner {
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             let pipe = Pipe()
-            process.executableURL = URL(fileURLWithPath: executablePath)
-            process.arguments = arguments
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+            process.arguments = ["-MPOSIX", "-e", "setsid(); exec @ARGV", "--", executablePath] + arguments
             process.environment = environment
             process.standardOutput = pipe
             process.standardError = pipe
@@ -160,7 +161,9 @@ private enum ConsoleProcessRunner {
             let deadline = timeout.map { Date().addingTimeInterval($0) }
             if let deadline {
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + deadline.timeIntervalSinceNow) {
-                    if process.isRunning { process.terminate() }
+                    if process.isRunning {
+                        kill(-process.processIdentifier, SIGTERM)
+                    }
                 }
             }
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -249,6 +252,7 @@ final class ConsoleController: ObservableObject {
     private let actionScriptURL: URL?
     private let probe: ConsoleStatusProbe
     private let terminalSelectionStore: TerminalSelectionStore
+    private let processTimeoutOverride: TimeInterval?
     private var commandConfiguration: CommandConfiguration?
     private var activeAction: ConsoleAction?
     private var refreshItemsRemaining = 0
@@ -266,10 +270,12 @@ final class ConsoleController: ObservableObject {
     init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         actionScriptURL: URL? = Bundle.main.resourceURL?.appendingPathComponent("console-action.applescript"),
-        autoRefresh: Bool = true
+        autoRefresh: Bool = true,
+        processTimeoutOverride: TimeInterval? = nil
     ) {
         configuration = ConsoleConfiguration(environment: environment)
         self.actionScriptURL = actionScriptURL
+        self.processTimeoutOverride = processTimeoutOverride
         terminalSelectionStore = TerminalSelectionStore(fileURL: URL(fileURLWithPath: configuration.terminalConfigPath))
         probe = ConsoleStatusProbe(configuration: configuration)
         reloadTerminalSelection()
@@ -456,7 +462,7 @@ final class ConsoleController: ObservableObject {
             "/usr/bin/osascript",
             [actionScriptURL.path, action.rawValue],
             environment: configuration.actionEnvironment,
-            timeout: action.processTimeout
+            timeout: processTimeoutOverride ?? action.processTimeout
         ) { result in
             Task { @MainActor in
                 self.activeAction = nil
