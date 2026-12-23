@@ -18,6 +18,14 @@ enum ConsoleAction: String, CaseIterable {
         case .update: return "更新 Kimi Code"
         }
     }
+
+    var processTimeout: TimeInterval? {
+        switch self {
+        case .start, .restart, .stop: return 130
+        case .update: return 1830
+        case .attach: return nil
+        }
+    }
 }
 
 enum PersistentTaskStatus: String {
@@ -132,6 +140,7 @@ private enum ConsoleProcessRunner {
         _ executablePath: String,
         _ arguments: [String],
         environment: [String: String],
+        timeout: TimeInterval? = nil,
         completion: @escaping (ConsoleProcessResult) -> Void
     ) {
         DispatchQueue.global(qos: .userInitiated).async {
@@ -148,10 +157,17 @@ private enum ConsoleProcessRunner {
                 completion(ConsoleProcessResult(status: -1, output: error.localizedDescription))
                 return
             }
+            let deadline = timeout.map { Date().addingTimeInterval($0) }
+            if let deadline {
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + deadline.timeIntervalSinceNow) {
+                    if process.isRunning { process.terminate() }
+                }
+            }
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
+            let timedOut = deadline.map { Date() >= $0 } ?? false
             completion(ConsoleProcessResult(
-                status: process.terminationStatus,
+                status: timedOut ? 124 : process.terminationStatus,
                 output: String(data: data, encoding: .utf8) ?? ""
             ))
         }
@@ -439,7 +455,8 @@ final class ConsoleController: ObservableObject {
         ConsoleProcessRunner.run(
             "/usr/bin/osascript",
             [actionScriptURL.path, action.rawValue],
-            environment: configuration.actionEnvironment
+            environment: configuration.actionEnvironment,
+            timeout: action.processTimeout
         ) { result in
             Task { @MainActor in
                 self.activeAction = nil

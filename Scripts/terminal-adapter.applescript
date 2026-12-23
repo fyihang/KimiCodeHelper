@@ -145,7 +145,8 @@ on run arguments
 		set warpConfigPath to missing value
 		set paneID to missing value
 
-		if modeName is "appleTerminal" then
+		with timeout of 60 seconds
+			if modeName is "appleTerminal" then
 			tell application "Terminal"
 				set newTab to do script "/bin/bash " & quoted form of wrapperPath
 				set newTTY to tty of newTab
@@ -179,7 +180,7 @@ on run arguments
 			set escapedCommand to my replaceText("\"", "\\\"", tomlCommand)
 			set tomlText to "name = \"KimiCodeHelper " & taskID & "\"\n[[panes]]\nid = \"main\"\ntype = \"terminal\"\ncommands = [\"" & escapedCommand & "\"]\n"
 			do shell script "/usr/bin/printf '%s' " & quoted form of tomlText & " > " & quoted form of warpConfigPath & " && /bin/chmod 600 " & quoted form of warpConfigPath
-			do shell script quoted form of openBinary & " " & quoted form of ("warp://tab_config/" & configName & "?new_window=true")
+			do shell script quoted form of openBinary & " -a " & quoted form of appPath & " " & quoted form of ("warp://tab_config/" & configName & "?new_window=true")
 		else if modeName is "ghostty" then
 			set appVersion to do shell script "/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' " & quoted form of (appPath & "/Contents/Info.plist")
 			set versionRank to do shell script "/usr/bin/awk -F. '{print ($1 * 1000) + $2}' <<< " & quoted form of appVersion
@@ -212,7 +213,9 @@ on run arguments
 			do shell script quoted form of openBinary & " -a " & quoted form of appPath & " " & quoted form of wrapperPath
 		end if
 
-		set started to false
+		end timeout
+
+	set started to false
 		repeat ((startedTimeout as integer) * 5) times
 			if my fileExists(startedPath) then
 				set started to true

@@ -35,7 +35,7 @@ struct TerminalSelection: Equatable {
 
     static func installed(resolver: (String) -> URL?) -> [TerminalSelection] {
         known.compactMap { selection in
-            guard let url = resolver(selection.bundleIdentifier) else { return nil }
+            guard let url = resolver(selection.bundleIdentifier), url.path == selection.applicationPath else { return nil }
             return TerminalSelection(
                 mode: selection.mode,
                 bundleIdentifier: selection.bundleIdentifier,
@@ -54,7 +54,7 @@ struct TerminalSelection: Equatable {
         let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
             ?? url.deletingPathExtension().lastPathComponent
-        if let known = known.first(where: { $0.bundleIdentifier == identifier }) {
+        if let known = known.first(where: { $0.bundleIdentifier == identifier }), url.path == known.applicationPath {
             return TerminalSelection(mode: known.mode, bundleIdentifier: identifier, applicationPath: url.path, displayName: known.displayName)
         }
         return TerminalSelection(mode: .generic, bundleIdentifier: identifier, applicationPath: url.path, displayName: name)

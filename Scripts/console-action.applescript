@@ -85,9 +85,9 @@ finish() {
 	local task_status=$1
 	local exit_status=$2
 	local message=$3
+	completed=1
 	if ((tracked == 1)); then write_state \"$task_status\" \"$message\"; fi
 	write_result \"$task_status\"
-	completed=1
 	/usr/bin/printf '%s\\n' \"$message\"
 	exit \"$exit_status\"
 }

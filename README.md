@@ -36,8 +36,12 @@
 ```bash
 ./Scripts/build.sh
 /usr/bin/ditto "dist/Kimi Web.app" "/Applications/Kimi Web.app"
+/usr/bin/xattr -dr com.apple.quarantine "/Applications/Kimi Web.app"
+/usr/bin/codesign --force --deep --sign - --timestamp=none "/Applications/Kimi Web.app"
 open -a "/Applications/Kimi Web.app"
 ```
+
+本地 ad-hoc 构建从 iCloud 等位置复制后可能带有 quarantine 标记，以上命令会在启动前清理并重新签名。若向其他用户分发，应改用 Developer ID 签名和 Apple 公证，而不是手动清理标记。
 
 构建不使用第三方依赖。产物为 `dist/Kimi Web.app`，bundle identifier 为 `com.kimi.web.console`；管理脚本和共享终端适配器均包含在 App 内，不依赖 iCloud 项目路径。重新安装只会替换控制台 App，不修改登录 LaunchAgent 或现有服务配置。
 
@@ -57,6 +61,8 @@ open -a "/Applications/Kimi Web.app"
 | 其他 App | 打开私有临时 `.command` | 不保证自动关闭 |
 
 其他 App 必须支持打开 `.command`。started 标记 10 秒未出现时报告不兼容或授权阻塞，不会回退 Terminal。普通动作和登录等待最多 60 秒，更新最多 30 分钟，接回会话持续到用户脱离。通用模式以及 Warp/WezTerm 的窗口行为可能使登录自启保留窗口。
+
+原生支持按各 App 的默认安装路径选择，避免 LaunchServices 启动错误副本；同一 bundle 的非默认路径会明确按通用兼容模式处理。终端分发 AppleEvent 最多等待 60 秒，普通控制台进程超时为 130 秒，更新为 1830 秒，不会无限停留在忙碌状态。
 
 ### 命令编辑
 
