@@ -84,6 +84,17 @@ struct ContentView: View {
                     }
                 }
 
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("开机自启", isOn: Binding(
+                        get: { controller.autostartEnabled },
+                        set: { controller.setAutostart($0) }
+                    ))
+                    .disabled(controller.isBusy)
+                    Text("关闭只影响下次登录启动，不会停止当前服务。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Text("运行命令")

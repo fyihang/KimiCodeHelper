@@ -9,6 +9,8 @@ enum ConsoleAction: String, CaseIterable {
     case stop
     case attach
     case update
+    case autostartEnable = "autostart-enable"
+    case autostartDisable = "autostart-disable"
 
     var title: String {
         switch self {
@@ -17,12 +19,14 @@ enum ConsoleAction: String, CaseIterable {
         case .stop: return "停止"
         case .attach: return "接回终端"
         case .update: return "更新 Kimi Code"
+        case .autostartEnable: return "开启开机自启"
+        case .autostartDisable: return "关闭开机自启"
         }
     }
 
     var processTimeout: TimeInterval? {
         switch self {
-        case .start, .restart, .stop: return 130
+        case .start, .restart, .stop, .autostartEnable, .autostartDisable: return 130
         case .update: return 1830
         case .attach: return nil
         }
@@ -246,6 +250,7 @@ final class ConsoleController: ObservableObject {
     @Published private(set) var availableTerminals: [TerminalSelection] = [.appleTerminal]
     @Published private(set) var terminalStatusMessage: String?
     @Published private(set) var isTerminalSaving = false
+    @Published private(set) var autostartEnabled = true
     @Published var confirmingUpdate = false
 
     let configuration: ConsoleConfiguration
@@ -262,6 +267,7 @@ final class ConsoleController: ObservableObject {
     private var commandEditGeneration = 0
     private var isCommandLoading = false
     private var refreshTimer: Timer?
+    private var autostartReadGeneration = 0
 
     var isBusy: Bool {
         isInitialTaskRestorePending || isCommandSaving || isTerminalSaving || activeAction != nil || persistentTask?.status == .running
@@ -279,6 +285,7 @@ final class ConsoleController: ObservableObject {
         terminalSelectionStore = TerminalSelectionStore(fileURL: URL(fileURLWithPath: configuration.terminalConfigPath))
         probe = ConsoleStatusProbe(configuration: configuration)
         reloadTerminalSelection()
+        refreshAutostart()
         reloadPersistentTask()
         reloadLog()
         reloadCommand(force: true)
@@ -351,6 +358,25 @@ final class ConsoleController: ObservableObject {
             selectTerminal(try TerminalSelection.forApplication(at: url))
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func setAutostart(_ enabled: Bool) {
+        guard enabled != autostartEnabled else { return }
+        autostartEnabled = enabled
+        perform(enabled ? .autostartEnable : .autostartDisable)
+    }
+
+    func refreshAutostart() {
+        autostartReadGeneration += 1
+        let generation = autostartReadGeneration
+        guard let actionScriptURL else { return }
+        let scriptURL = actionScriptURL.deletingLastPathComponent().appendingPathComponent("autostart.sh")
+        ConsoleProcessRunner.run(scriptURL.path, ["status"], environment: configuration.actionEnvironment, timeout: 5) { result in
+            Task { @MainActor in
+                guard generation == self.autostartReadGeneration else { return }
+                self.autostartEnabled = result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "enabled"
+            }
         }
     }
 
@@ -471,6 +497,7 @@ final class ConsoleController: ObservableObject {
                 if result.status != 0 {
                     self.errorMessage = "\(action.title)失败（退出状态 \(result.status)）。请查看输出与 \(self.terminalSelection.displayName) 诊断窗口。"
                 }
+                self.refreshAutostart()
                 self.reloadPersistentTask()
                 self.reloadLog()
                 self.refresh()
@@ -485,6 +512,7 @@ final class ConsoleController: ObservableObject {
     func refresh() {
         guard !isRefreshing else { return }
         isRefreshing = true
+        refreshAutostart()
         reloadCommand()
         refreshItemsRemaining = 3
         probe.screen { status in

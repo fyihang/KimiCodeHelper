@@ -64,6 +64,12 @@ open -a "/Applications/Kimi Web.app"
 
 原生支持按各 App 的默认安装路径选择，避免 LaunchServices 启动错误副本；同一 bundle 的非默认路径会明确按通用兼容模式处理。终端分发 AppleEvent 最多等待 60 秒，普通控制台进程超时为 130 秒，更新为 1830 秒，不会无限停留在忙碌状态。
 
+### 可选开机自启
+
+「开机自启」默认开启。关闭时会卸载并删除 `~/Library/LaunchAgents/com.kimi.web.terminal.plist`，只影响后续登录，**不会停止当前 screen 服务或 Web 会话**。开启时重新生成并加载 LaunchAgent；启动器会立即执行一次，但管理脚本幂等，不会创建第二个 screen 实例。
+
+开关配置位于 `~/Library/Application Support/KimiWeb/autostart.plist`。卸载失败、删除失败或 bootstrap 失败时会尽量恢复之前的状态。重新运行 `Scripts/install.sh` 时，关闭配置也会得到尊重，不会自动重新启用自启。
+
 ### 命令编辑
 
 「运行命令」编辑区载入服务配置中的完整 `ProgramArguments`。程序必须是可执行文件的绝对路径；参数可使用单引号、双引号和反斜线引用，但不会经过 shell，也不会展开变量、命令替换、管道或重定向。
