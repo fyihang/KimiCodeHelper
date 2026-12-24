@@ -104,7 +104,7 @@ on run arguments
 	set terminalCommand to item 2 of arguments
 	set resultPath to item 3 of arguments
 	set stateDirectory to item 4 of arguments
-	if actionName is not in {"start", "stop", "restart", "update", "attach", "login"} then error "Unknown terminal action: " & actionName number 64
+	if actionName is not in {"start", "stop", "restart", "update", "attach", "login", "autostart-enable", "autostart-disable"} then error "Unknown terminal action: " & actionName number 64
 	set terminalChoice to readSelection()
 	set modeName to item 1 of terminalChoice
 	set appPath to item 2 of terminalChoice

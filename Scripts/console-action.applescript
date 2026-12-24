@@ -7,9 +7,9 @@ on environmentValue(variableName)
 end environmentValue
 
 on run arguments
-	if (count arguments) is not 1 then error "Usage: console-action.applescript start|stop|restart|update|attach" number 64
+	if (count arguments) is not 1 then error "Usage: console-action.applescript start|stop|restart|update|attach|autostart-enable|autostart-disable" number 64
 	set actionName to item 1 of arguments
-	if actionName is not in {"start", "stop", "restart", "update", "attach"} then error "Unknown action: " & actionName number 64
+	if actionName is not in {"start", "stop", "restart", "update", "attach", "autostart-enable", "autostart-disable"} then error "Unknown action: " & actionName number 64
 
 	set launcherPath to POSIX path of (path to me)
 	set managerPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/kimi-web.sh"
@@ -178,6 +178,20 @@ exec > >(/usr/bin/tee -a \"$log_file\") 2>&1
 write_state running \"Action is running.\"
 
 case \"$action\" in
+	autostart-enable)
+		if \"${10}\" enable; then
+			finish succeeded 0 'Autostart is enabled.'
+		else
+			finish failed 1 'Could not enable autostart; the previous state was restored when possible.'
+		fi
+		;;
+	autostart-disable)
+		if \"${10}\" disable; then
+			finish succeeded 0 'Autostart is disabled; the current service was not stopped.'
+		else
+			finish failed 1 'Could not disable autostart; the previous state was restored when possible.'
+		fi
+		;;
 	start)
 		if start_service; then
 			finish succeeded 0 'Service is running and HTTP is ready.'
@@ -232,7 +246,8 @@ case \"$action\" in
 		;;
 esac
 "
-	set terminalCommand to "/bin/bash -c " & quoted form of shellProgram & " console-action " & quoted form of actionName & " " & quoted form of managerPath & " " & quoted form of sessionName & " " & quoted form of configPath & " " & quoted form of webURL & " " & quoted form of kimiBinary & " " & quoted form of stateDirectory & " " & quoted form of taskID & " " & quoted form of resultPath
+	set autostartPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/autostart.sh"
+	set terminalCommand to "/bin/bash -c " & quoted form of shellProgram & " console-action " & quoted form of actionName & " " & quoted form of managerPath & " " & quoted form of sessionName & " " & quoted form of configPath & " " & quoted form of webURL & " " & quoted form of kimiBinary & " " & quoted form of stateDirectory & " " & quoted form of taskID & " " & quoted form of resultPath & " " & quoted form of autostartPath
 
 	set adapterPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/terminal-adapter.applescript"
 	set adapterCommand to "/usr/bin/osascript " & quoted form of adapterPath & " " & quoted form of actionName & " " & quoted form of terminalCommand & " " & quoted form of resultPath & " " & quoted form of stateDirectory

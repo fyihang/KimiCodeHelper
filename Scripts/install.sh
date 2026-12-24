@@ -13,6 +13,7 @@ launch_agents_dir="$HOME/Library/LaunchAgents"
 new_plist="$launch_agents_dir/$label.plist"
 old_plist="$launch_agents_dir/$old_label.plist"
 domain="gui/$(/usr/bin/id -u)"
+launchctl_bin="${KIMI_WEB_LAUNCHCTL:-/bin/launchctl}"
 session_name="kimi-web"
 temporary_plist=""
 old_service_loaded=false
@@ -63,7 +64,7 @@ preflight() {
 			return 1
 		fi
 	done
-	for required_path in "$manager_path" /usr/bin/osascript /usr/bin/screen /bin/launchctl; do
+	for required_path in "$manager_path" /usr/bin/osascript /usr/bin/screen "$launchctl_bin"; do
 		if [[ ! -x "$required_path" ]]; then
 			printf 'Required executable is unavailable: %s\n' "$required_path" >&2
 			return 1
@@ -117,7 +118,7 @@ wait_until_unloaded() {
 	local target="$1"
 	local attempt
 	for ((attempt = 0; attempt < 25; attempt++)); do
-		if ! /bin/launchctl print "$target" >/dev/null 2>&1; then
+		if ! "$launchctl_bin" print "$target" >/dev/null 2>&1; then
 			return 0
 		fi
 		/bin/sleep 0.2
@@ -129,7 +130,7 @@ wait_until_loaded() {
 	local target="$1"
 	local attempt
 	for ((attempt = 0; attempt < 25; attempt++)); do
-		if /bin/launchctl print "$target" >/dev/null 2>&1; then
+		if "$launchctl_bin" print "$target" >/dev/null 2>&1; then
 			return 0
 		fi
 		/bin/sleep 0.2
@@ -149,7 +150,7 @@ wait_for_session() {
 }
 
 rollback_installation() {
-	/bin/launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
+	"$launchctl_bin" bootout "$domain/$label" >/dev/null 2>&1 || true
 	if ! wait_until_unloaded "$domain/$label"; then
 		printf 'Rollback could not unload %s.\n' "$label" >&2
 	fi
@@ -158,7 +159,7 @@ rollback_installation() {
 	if [[ "$old_service_loaded" == true ]]; then
 		if [[ ! -f "$old_plist" ]]; then
 			printf 'Rollback could not restore %s because %s is missing.\n' "$old_label" "$old_plist" >&2
-		elif ! /bin/launchctl bootstrap "$domain" "$old_plist"; then
+		elif ! "$launchctl_bin" bootstrap "$domain" "$old_plist"; then
 			printf 'Rollback could not bootstrap %s from %s.\n' "$old_label" "$old_plist" >&2
 		elif ! wait_until_loaded "$domain/$old_label"; then
 			printf 'Rollback could not confirm that %s was restored.\n' "$old_label" >&2
@@ -168,24 +169,48 @@ rollback_installation() {
 	fi
 }
 
+autostart_is_enabled() {
+	local path="$HOME/Library/Application Support/KimiWeb/autostart.plist"
+	local value
+	if [[ ! -f "$path" ]]; then return 0; fi
+	value="$(/usr/libexec/PlistBuddy -c 'Print :Enabled' "$path" 2>/dev/null)" || return 0
+	[[ "$value" == true ]]
+}
+
 main() {
 	preflight
+	if ! autostart_is_enabled; then
+		"$launchctl_bin" bootout "$domain/$label" >/dev/null 2>&1 || true
+		if ! wait_until_unloaded "$domain/$label"; then
+			printf 'Failed to unload %s while autostart was disabled.\n' "$label" >&2
+			return 1
+		fi
+		/bin/rm -f "$new_plist"
+		"$launchctl_bin" bootout "$domain/$old_label" >/dev/null 2>&1 || true
+		if ! wait_until_unloaded "$domain/$old_label"; then
+			printf 'Failed to unload old %s while autostart was disabled.\n' "$old_label" >&2
+			return 1
+		fi
+		/bin/rm -f "$old_plist"
+		printf 'Autostart is disabled; no LaunchAgent was installed or loaded.\n'
+		return 0
+	fi
 	/bin/mkdir -p "$launch_agents_dir"
 	temporary_plist="$(/usr/bin/mktemp "$launch_agents_dir/.com.kimi.web.terminal.XXXXXX")"
 	write_launch_agent "$temporary_plist"
 	/usr/bin/plutil -lint "$temporary_plist" >/dev/null
 	/bin/chmod 644 "$temporary_plist"
 
-	if /bin/launchctl print "$domain/$old_label" >/dev/null 2>&1; then
+	if "$launchctl_bin" print "$domain/$old_label" >/dev/null 2>&1; then
 		old_service_loaded=true
 	fi
-	/bin/launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
+	"$launchctl_bin" bootout "$domain/$label" >/dev/null 2>&1 || true
 	if ! wait_until_unloaded "$domain/$label"; then
 		printf 'Failed to unload the existing %s service; the old service was not changed.\n' "$label" >&2
 		return 1
 	fi
 
-	/bin/launchctl bootout "$domain/$old_label" >/dev/null 2>&1 || true
+	"$launchctl_bin" bootout "$domain/$old_label" >/dev/null 2>&1 || true
 	if ! wait_until_unloaded "$domain/$old_label"; then
 		printf 'Failed to unload %s; the old LaunchAgent was left in place.\n' "$old_label" >&2
 		return 1
@@ -196,7 +221,7 @@ main() {
 		return 1
 	fi
 	temporary_plist=""
-	if ! /bin/launchctl bootstrap "$domain" "$new_plist"; then
+	if ! "$launchctl_bin" bootstrap "$domain" "$new_plist"; then
 		printf 'Failed to bootstrap %s.\n' "$label" >&2
 		rollback_installation
 		return 1
