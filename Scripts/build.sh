@@ -14,7 +14,7 @@ for tool in /usr/bin/swiftc /usr/bin/plutil /usr/bin/osacompile /usr/bin/codesig
         exit 1
     fi
 done
-for source in "$root_dir"/Sources/*.swift "$root_dir/Scripts/kimi-web.sh" "$root_dir/Scripts/autostart.sh" "$root_dir/Scripts/console-action.applescript" "$root_dir/Scripts/terminal-adapter.applescript" "$root_dir/app-template/Info.plist" "$root_dir/app-template/icon.png"; do
+for source in "$root_dir"/Sources/*.swift "$root_dir/Scripts/kimi-web.sh" "$root_dir/Scripts/autostart.sh" "$root_dir/Scripts/console-action.applescript" "$root_dir/Scripts/login-bootstrap.applescript" "$root_dir/Scripts/terminal-adapter.applescript" "$root_dir/app-template/Info.plist" "$root_dir/app-template/icon.png"; do
     if [[ ! -f "$source" ]]; then
         printf 'Required build input is missing: %s\n' "$source" >&2
         exit 1
@@ -25,7 +25,7 @@ done
 trap '/bin/rm -rf "$temporary_app"' EXIT
 /bin/mkdir -p "$temporary_app/Contents/MacOS" "$temporary_app/Contents/Resources"
 /bin/cp "$root_dir/app-template/Info.plist" "$temporary_app/Contents/Info.plist"
-/bin/cp "$root_dir/Scripts/kimi-web.sh" "$root_dir/Scripts/autostart.sh" "$root_dir/Scripts/console-action.applescript" "$root_dir/Scripts/terminal-adapter.applescript" "$temporary_app/Contents/Resources/"
+/bin/cp "$root_dir/Scripts/kimi-web.sh" "$root_dir/Scripts/autostart.sh" "$root_dir/Scripts/console-action.applescript" "$root_dir/Scripts/login-bootstrap.applescript" "$root_dir/Scripts/terminal-adapter.applescript" "$temporary_app/Contents/Resources/"
 iconset="$temporary_app/Contents/Resources/icon.iconset"
 /bin/mkdir -p "$iconset"
 for size in 16 32 128 256 512; do

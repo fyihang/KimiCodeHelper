@@ -13,6 +13,7 @@ launcher_path="$script_dir/login-bootstrap.applescript"
 temporary_agent=""
 previous_agent_backup=""
 previous_config_backup=""
+previous_loaded=0
 
 cleanup() {
 	if [[ -n "$temporary_agent" ]]; then /bin/rm -f "$temporary_agent"; fi
@@ -22,6 +23,7 @@ cleanup() {
 trap cleanup EXIT
 
 backup_previous() {
+	if "$launchctl" print "$domain/$label" >/dev/null 2>&1; then previous_loaded=1; fi
 	if [[ -f "$agent_path" ]]; then
 		previous_agent_backup="$(/usr/bin/mktemp)" || return 1
 		/bin/cp "$agent_path" "$previous_agent_backup" || return 1
@@ -34,12 +36,29 @@ backup_previous() {
 }
 
 restore_previous() {
+	local restore_status=0
 	if [[ -n "$previous_agent_backup" ]]; then
-		/bin/cp "$previous_agent_backup" "$agent_path" >/dev/null 2>&1
+		/bin/cp "$previous_agent_backup" "$agent_path" >/dev/null 2>&1 || restore_status=1
+	else
+		/bin/rm -f "$agent_path"
 	fi
 	if [[ -n "$previous_config_backup" ]]; then
-		/bin/cp "$previous_config_backup" "$config_path" >/dev/null 2>&1
+		/bin/cp "$previous_config_backup" "$config_path" >/dev/null 2>&1 || restore_status=1
+	else
+		/bin/rm -f "$config_path"
 	fi
+	if ((previous_loaded == 1)); then
+		if [[ -f "$agent_path" ]]; then
+			if ! "$launchctl" bootstrap "$domain" "$agent_path" >/dev/null 2>&1; then
+				if ! "$launchctl" print "$domain/$label" >/dev/null 2>&1; then restore_status=1; fi
+			fi
+			if ! wait_until_loaded; then restore_status=1; fi
+		fi
+	else
+		"$launchctl" bootout "$domain/$label" >/dev/null 2>&1 || true
+		if ! wait_until_unloaded; then restore_status=1; fi
+	fi
+	return "$restore_status"
 }
 
 write_enabled() {

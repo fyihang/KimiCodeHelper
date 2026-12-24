@@ -363,6 +363,7 @@ final class ConsoleController: ObservableObject {
 
     func setAutostart(_ enabled: Bool) {
         guard enabled != autostartEnabled else { return }
+        autostartReadGeneration += 1
         autostartEnabled = enabled
         perform(enabled ? .autostartEnable : .autostartDisable)
     }
@@ -375,7 +376,13 @@ final class ConsoleController: ObservableObject {
         ConsoleProcessRunner.run(scriptURL.path, ["status"], environment: configuration.actionEnvironment, timeout: 5) { result in
             Task { @MainActor in
                 guard generation == self.autostartReadGeneration else { return }
-                self.autostartEnabled = result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "enabled"
+                guard result.status == 0 else { return }
+                let status = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                if status == "enabled" {
+                    self.autostartEnabled = true
+                } else if status == "disabled" {
+                    self.autostartEnabled = false
+                }
             }
         }
     }
