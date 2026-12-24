@@ -258,12 +258,12 @@ esac
 	set launchLabel to environmentValue("KIMI_WEB_LAUNCH_LABEL")
 	set launchctlBinary to environmentValue("KIMI_WEB_LAUNCHCTL")
 	set fakeStateDirectory to environmentValue("FAKE_STATE_DIR")
-	if autostartConfig is not "" then set shellProgram to shellProgram & "\nexport KIMI_WEB_AUTOSTART_CONFIG=" & autostartConfig & "\n"
-	if autostartPlist is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCHAGENT_PLIST=" & autostartPlist & "\n"
-	if launchDomain is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCH_DOMAIN=" & launchDomain & "\n"
-	if launchLabel is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCH_LABEL=" & launchLabel & "\n"
-	if launchctlBinary is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCHCTL=" & launchctlBinary & "\n"
-	if fakeStateDirectory is not "" then set shellProgram to shellProgram & "export FAKE_STATE_DIR=" & fakeStateDirectory & "\n"
+	if autostartConfig is not "" then set shellProgram to shellProgram & "\nexport KIMI_WEB_AUTOSTART_CONFIG=" & quoted form of autostartConfig & "\n"
+	if autostartPlist is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCHAGENT_PLIST=" & quoted form of autostartPlist & "\n"
+	if launchDomain is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCH_DOMAIN=" & quoted form of launchDomain & "\n"
+	if launchLabel is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCH_LABEL=" & quoted form of launchLabel & "\n"
+	if launchctlBinary is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCHCTL=" & quoted form of launchctlBinary & "\n"
+	if fakeStateDirectory is not "" then set shellProgram to shellProgram & "export FAKE_STATE_DIR=" & quoted form of fakeStateDirectory & "\n"
 	set autostartPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/autostart.sh"
 	set terminalCommand to "/bin/bash -c " & quoted form of shellProgram & " console-action " & quoted form of actionName & " " & quoted form of managerPath & " " & quoted form of sessionName & " " & quoted form of configPath & " " & quoted form of webURL & " " & quoted form of kimiBinary & " " & quoted form of stateDirectory & " " & quoted form of taskID & " " & quoted form of resultPath & " " & quoted form of autostartPath
 

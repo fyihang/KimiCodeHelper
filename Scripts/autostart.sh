@@ -173,7 +173,6 @@ case "$action" in
 			printf 'enabled\n'
 		else
 			printf 'disabled\n'
-			exit 1
 		fi
 		;;
 	*)
