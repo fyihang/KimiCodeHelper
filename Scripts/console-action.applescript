@@ -49,12 +49,6 @@ export KIMI_WEB_CONFIG=$config
 export KIMI_WEB_URL=$url
 export KIMI_WEB_KIMI_BIN=$kimi_bin
 export KIMI_WEB_STATE_DIR=$state_dir
-export KIMI_WEB_AUTOSTART_CONFIG=${KIMI_WEB_AUTOSTART_CONFIG:-}
-export KIMI_WEB_LAUNCHAGENT_PLIST=${KIMI_WEB_LAUNCHAGENT_PLIST:-}
-export KIMI_WEB_LAUNCH_DOMAIN=${KIMI_WEB_LAUNCH_DOMAIN:-}
-export KIMI_WEB_LAUNCH_LABEL=${KIMI_WEB_LAUNCH_LABEL:-}
-export KIMI_WEB_LAUNCHCTL=${KIMI_WEB_LAUNCHCTL:-}
-export FAKE_STATE_DIR=${FAKE_STATE_DIR:-}
 umask 077
 
 session_exists() {
@@ -258,13 +252,14 @@ esac
 	set launchLabel to environmentValue("KIMI_WEB_LAUNCH_LABEL")
 	set launchctlBinary to environmentValue("KIMI_WEB_LAUNCHCTL")
 	set fakeStateDirectory to environmentValue("FAKE_STATE_DIR")
-	if autostartConfig is not "" then set shellProgram to shellProgram & "\nexport KIMI_WEB_AUTOSTART_CONFIG=" & quoted form of autostartConfig & "\n"
-	if autostartPlist is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCHAGENT_PLIST=" & quoted form of autostartPlist & "\n"
-	if launchDomain is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCH_DOMAIN=" & quoted form of launchDomain & "\n"
-	if launchLabel is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCH_LABEL=" & quoted form of launchLabel & "\n"
-	if launchctlBinary is not "" then set shellProgram to shellProgram & "export KIMI_WEB_LAUNCHCTL=" & quoted form of launchctlBinary & "\n"
-	if fakeStateDirectory is not "" then set shellProgram to shellProgram & "export FAKE_STATE_DIR=" & quoted form of fakeStateDirectory & "\n"
+	if autostartConfig is not "" then set shellProgram to "export KIMI_WEB_AUTOSTART_CONFIG=" & quoted form of autostartConfig & "\n" & shellProgram
+	if autostartPlist is not "" then set shellProgram to "export KIMI_WEB_LAUNCHAGENT_PLIST=" & quoted form of autostartPlist & "\n" & shellProgram
+	if launchDomain is not "" then set shellProgram to "export KIMI_WEB_LAUNCH_DOMAIN=" & quoted form of launchDomain & "\n" & shellProgram
+	if launchLabel is not "" then set shellProgram to "export KIMI_WEB_LAUNCH_LABEL=" & quoted form of launchLabel & "\n" & shellProgram
+	if launchctlBinary is not "" then set shellProgram to "export KIMI_WEB_LAUNCHCTL=" & quoted form of launchctlBinary & "\n" & shellProgram
+	if fakeStateDirectory is not "" then set shellProgram to "export FAKE_STATE_DIR=" & quoted form of fakeStateDirectory & "\n" & shellProgram
 	set autostartPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/autostart.sh"
+	set shellProgram to "export KIMI_WEB_LAUNCHCTL=" & quoted form of launchctlBinary & "\n" & shellProgram
 	set terminalCommand to "/bin/bash -c " & quoted form of shellProgram & " console-action " & quoted form of actionName & " " & quoted form of managerPath & " " & quoted form of sessionName & " " & quoted form of configPath & " " & quoted form of webURL & " " & quoted form of kimiBinary & " " & quoted form of stateDirectory & " " & quoted form of taskID & " " & quoted form of resultPath & " " & quoted form of autostartPath
 
 	set adapterPath to (do shell script "/usr/bin/dirname " & quoted form of launcherPath) & "/terminal-adapter.applescript"
